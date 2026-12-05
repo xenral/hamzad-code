@@ -16,6 +16,7 @@ import { $ } from "bun"
 import { createHash } from "node:crypto"
 import fs from "fs/promises"
 import path from "path"
+import { PLATFORM as ripgrepPins, VERSION as ripgrepVersion } from "../../packages/core/src/ripgrep/release"
 import { Brand } from "../../packages/util/src/brand"
 import parsers from "../../packages/tui/src/parsers-config"
 
@@ -43,23 +44,15 @@ async function download(url: string) {
   }
 }
 
-// ripgrep's version, assets and checksums are upstream's own pins, read from the file that
-// downloads it at run time, so this script can never ship a different ripgrep than the CLI expects.
-const binary = await Bun.file(path.join(root, "packages/core/src/ripgrep/binary.ts")).text()
-const ripgrepVersion = /const VERSION = "([^"]+)"/.exec(binary)?.[1]
-const ripgrepAssets = new Map(
-  Array.from(
-    binary.matchAll(
-      /"([a-z0-9]+-[a-z0-9]+)": \{\s*platform: "([^"]+)",\s*extension: "([^"]+)",\s*sha256: "([0-9a-f]{64})"/g,
-    ),
-    (match) => [match[1], { platform: match[2], extension: match[3], sha256: match[4] }] as const,
-  ),
+// ripgrep's version, assets and checksums are upstream's own pins (ripgrep/release.ts, which the CLI
+// downloads and bundles it by), so this script can never ship a different ripgrep than the CLI expects.
+const ripgrepAssets = new Map<string, { platform: string; extension: string; sha256: string }>(
+  Object.entries(ripgrepPins),
 )
-if (!ripgrepVersion || ripgrepAssets.size < 6) throw new Error("could not read ripgrep's pins from ripgrep/binary.ts")
 
 async function ripgrepArchive(asset: { platform: string; extension: string; sha256: string }) {
   const name = `ripgrep-${ripgrepVersion}-${asset.platform}.${asset.extension}`
-  const file = path.join(out, "mirror", "rg", ripgrepVersion!, name)
+  const file = path.join(out, "mirror", "rg", ripgrepVersion, name)
   if (!(await Bun.file(file).exists())) {
     const bytes = await download(`https://github.com/BurntSushi/ripgrep/releases/download/${ripgrepVersion}/${name}`)
     if (sha256(bytes) !== asset.sha256) throw new Error(`${name} does not match its pinned checksum`)

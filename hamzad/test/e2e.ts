@@ -78,6 +78,10 @@ const environment = {
   // From source the CLI runs inside this repository, whose own project config asks for reference
   // repositories from GitHub. A built binary runs in the test's project and needs no such switch.
   ...(bin ? {} : { HAMZAD_DISABLE_PROJECT_CONFIG: "1" }),
+  // From source the build is a local one, where upstream turns its experimental flags on (since 2.4,
+  // `full_codemode` too, which hands the model only `execute` for the file tools). A release has them
+  // off, so the run from source does too for the one that changes what the model is offered.
+  ...(bin ? {} : { HAMZAD_FLAGS: "-full_codemode" }),
   // Windows finds the home and temp directories, and its own system files, through these.
   ...(process.platform === "win32"
     ? {

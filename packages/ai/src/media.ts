@@ -4,9 +4,15 @@ import { Effect, FileSystem, Result, Schema, SchemaGetter, Stream } from "effect
 import { Base64 } from "effect/encoding"
 import { HttpClientRequest } from "effect/http"
 import { ProviderID } from "./schema/ids.js"
-import { AIError, InvalidProviderOutputError, InvalidRequestError } from "./schema/errors.js"
+import { AIError, InvalidRequestError } from "./schema/errors.js"
 import { ProviderMetadata } from "./schema/options.js"
-import { CurrentMiddleware, type HttpMiddleware, responseHttp, Service } from "./route/executor-service.js"
+import {
+  CurrentMiddleware,
+  type HttpMiddleware,
+  responseBytes,
+  responseStream,
+  Service,
+} from "./route/executor-service.js"
 import { detectMediaType, fileMediaType } from "./utils/media-type.js"
 
 export { detectMediaType } from "./utils/media-type.js"
@@ -141,7 +147,10 @@ export class Asset {
     return { mime, base64, dataUrl: `data:${mime};base64,${base64}` }
   }
 
-  /** Decoded payload; downloads `url` sources through the request executor and caches the result. */
+  /**
+   * Decoded payload; downloads `url` sources through the request executor and caches the result. Effect API: from
+   * `@opencode/ai`, use `ai.bytes(asset)`.
+   */
   bytes(): Effect.Effect<Uint8Array, AIError, Service> {
     return Effect.suspend(() => {
       const source = this.source
@@ -159,13 +168,17 @@ export class Asset {
     })
   }
 
-  /** The payload as a byte stream; `url` sources stream from the network without being buffered or cached. */
+  /**
+   * The payload as a byte stream; `url` sources stream from the network without being buffered or cached. Effect API:
+   * from `@opencode/ai`, use `ai.chunks(asset)`.
+   */
   stream(): Stream.Stream<Uint8Array, AIError, Service> {
     const source = this.source
     if (source.type !== "url" || this.#bytes !== undefined) return Stream.fromEffect(this.bytes())
     return Stream.unwrap(downloadStream(source, this.headers, this.middleware))
   }
 
+  /** Effect API: from `@opencode/ai`, use `ai.base64(asset)`. */
   base64(): Effect.Effect<string, AIError, Service> {
     return Effect.suspend(() => {
       const source = this.source
@@ -175,6 +188,7 @@ export class Asset {
     })
   }
 
+  /** Effect API: from `@opencode/ai`, use `ai.dataUrl(asset)`. */
   dataUrl(): Effect.Effect<string, AIError, Service> {
     return this.base64().pipe(Effect.map((data) => `data:${this.mediaType};base64,${data}`))
   }
@@ -192,7 +206,10 @@ export class Asset {
     }
   }
 
-  /** Pull `url` sources into owned bytes before the URL expires. Inline sources return themselves. */
+  /**
+   * Pull `url` sources into owned bytes before the URL expires. Inline sources return themselves. Effect API: from
+   * `@opencode/ai`, use `ai.materialize(asset)`.
+   */
   materialize(): Effect.Effect<Asset, AIError, Service> {
     if (this.source.type === "bytes" || this.source.type === "base64") return Effect.succeed(this)
     return this.bytes().pipe(
@@ -271,19 +288,7 @@ const download = Effect.fn("Media.download")(function* (
   const response = yield* executor
     .execute(HttpClientRequest.get(source.url).pipe(HttpClientRequest.setHeaders(headers ?? {})))
     .pipe(Effect.provideService(CurrentMiddleware, middleware))
-  const buffer = yield* response.arrayBuffer.pipe(
-    Effect.mapError(
-      (cause) =>
-        new AIError({
-          reason: new InvalidProviderOutputError({
-            message: `Failed to read media from ${source.url}`,
-            http: responseHttp(response),
-            cause,
-          }),
-        }),
-    ),
-  )
-  return new Uint8Array(buffer)
+  return yield* responseBytes(response)
 })
 
 const downloadStream = Effect.fn("Media.downloadStream")(function* (
@@ -295,18 +300,7 @@ const downloadStream = Effect.fn("Media.downloadStream")(function* (
   const response = yield* executor
     .execute(HttpClientRequest.get(source.url).pipe(HttpClientRequest.setHeaders(headers ?? {})))
     .pipe(Effect.provideService(CurrentMiddleware, middleware))
-  return response.stream.pipe(
-    Stream.mapError(
-      (cause) =>
-        new AIError({
-          reason: new InvalidProviderOutputError({
-            message: `Failed to read media from ${source.url}`,
-            http: responseHttp(response),
-            cause,
-          }),
-        }),
-    ),
-  )
+  return responseStream(response)
 })
 
 // ---------------------------------------------------------------------------
