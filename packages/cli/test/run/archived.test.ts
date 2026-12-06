@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 import path from "node:path"
 import { isolatedEnv } from "../fixture/environment"
+import { bunfig } from "../hamzad/bunfig"
 import { tmpdir } from "../fixture/tmpdir"
 
 test("run --archived archives the new session before subscribing to its prompt", async () => {
@@ -40,7 +41,8 @@ test("run --archived archives the new session before subscribing to its prompt",
   const child = Bun.spawn(
     [
       process.execPath,
-      `--config=${path.join(import.meta.dir, "../../bunfig.toml")}`,
+      // Hamzad: the config with its preload paths made absolute (test/hamzad/bunfig.ts).
+      `--config=${bunfig(path.join(import.meta.dir, "../.."))}`,
       "run",
       path.join(import.meta.dir, "../../src/index.ts"),
       "run",

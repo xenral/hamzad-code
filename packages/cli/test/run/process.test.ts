@@ -3,11 +3,13 @@ import { closeSync, openSync } from "node:fs"
 import { symlink } from "node:fs/promises"
 import path from "node:path"
 import { isolatedEnv } from "../fixture/environment"
+import { bunfig } from "../hamzad/bunfig"
 import { tmpdir } from "../fixture/tmpdir"
 
 // The CLI runs in each test's temporary directory, so pass the package's Bun config explicitly.
 const cli = path.join(import.meta.dir, "../..")
-const opencode = [process.execPath, `--config=${path.join(cli, "bunfig.toml")}`, "run", path.join(cli, "src/index.ts")]
+// Hamzad: the config with its preload paths made absolute (test/hamzad/bunfig.ts).
+const opencode = [process.execPath, `--config=${bunfig(cli)}`, "run", path.join(cli, "src/index.ts")]
 
 // A server that admits the prompt and then keeps the Session running until interrupted.
 async function serve(directory: string) {
